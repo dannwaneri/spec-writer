@@ -24,6 +24,8 @@ Examples:
 
 If the user pastes a ticket, a PRD fragment, or a rough description — treat it as the feature request and proceed.
 
+The output format is compatible with [GitHub Spec Kit](https://github.com/github/spec-kit) and [OpenSpec](https://github.com/Fission-AI/OpenSpec). If you're using either framework, save the spec output to your `.specify/` or `openspec/changes/` directory and continue from there.
+
 ---
 
 ## Output format
@@ -134,70 +136,78 @@ Format:
 ## Example
 
 **Input:**
-`/spec-writer Add a way for users to export their order history as CSV`
+`/spec-writer Add CLI capture for Claude Code sessions stored in ~/.claude/projects/`
 
 **Output (abbreviated):**
 
 ### SPEC
 
 **One-line purpose**
-Users can download their complete order history as a CSV file from their account settings.
+Developers can capture Claude Code session logs from their local filesystem into Foundation before they are deleted after 30 days.
 
 **Users and use cases**
-- As a customer, I want to export my order history so that I can keep records for expense reporting.
-- As a customer, I want to filter the export by date range so that I only download what I need. `[ASSUMPTION: date range filter is required — remove if out of scope]`
-
-**Requirements**
-1. Authenticated users can trigger a CSV export from their account
-2. The export includes all orders `[ASSUMPTION: or filtered by date — clarify scope]`
-3. The CSV downloads directly to the user's device
-4. Large exports do not block the UI `[ASSUMPTION: async generation for exports over 1,000 rows]`
+- As a developer using Claude Code daily, I want my coding sessions captured automatically so that architectural decisions and debugging patterns don't disappear after 30 days.
+- As a Foundation user, I want CLI sessions and browser extension captures in the same knowledge base so that I have one place to query across all my AI interactions.
 
 **Acceptance criteria**
 ```
-Given an authenticated user on the account settings page
-When they click "Export order history"
-Then a CSV file downloads containing all their orders with columns: order_id, date, items, total, status
+Given a developer with Claude Code sessions in ~/.claude/projects/
+When they run the Foundation CLI capture command
+Then a list of uncaptured sessions is displayed, sorted by most recent first
 
-Given an authenticated user requesting an export
-When the export contains more than 1,000 rows [ASSUMPTION]
-Then the export is generated asynchronously and the user is notified by email when ready
+Given a session already in Foundation
+When the developer runs capture again
+Then that session does not appear in the review list
 
-Given an unauthenticated user
-When they attempt to access the export endpoint directly
-Then they receive a 401 response
+Given a malformed .jsonl file
+When the capture command processes it
+Then an error is logged for that file and processing continues on remaining sessions
 ```
 
 ### PLAN
 
 **Stack and architecture**
-`[ASSUMPTION: REST API with a relational database — adjust endpoint pattern to your framework]`
+```
+CLI capture runs locally — it needs to read the local filesystem, which
+Cloudflare Workers cannot do. [ASSUMPTION: CLI capture is a local Node.js
+or Bun script that calls the Foundation API to insert sessions, rather
+than a Worker itself]
+```
 
 **API contracts**
-- `GET /account/orders/export?from=YYYY-MM-DD&to=YYYY-MM-DD`
-- Returns: CSV file stream or 202 Accepted with job ID for async
-- Errors: 401 (unauthenticated), 400 (invalid date range), 500 (generation failure)
+- `POST /api/sessions/import` — accepts parsed session JSON, returns session ID
+- Returns 409 if session already exists
+- Triggers evaluator pipeline after successful insert
 
 ...
 
 ### TASKS
 
-## Task 1: Export endpoint — synchronous path
+## Task 1: .jsonl parser
 
-**What to build:** A GET endpoint that accepts optional date range parameters, queries the authenticated user's orders, and streams a CSV response.
-**Files likely affected:** `routes/account.js`, `services/orderExport.js` (create), `tests/orderExport.test.js` (create)
+**What to build:** A parser that reads a Claude Code `.jsonl` session file and outputs Foundation's internal message format.
+**Files likely affected:** `cli/src/parsers/claudeCode.js` (create)
 **Acceptance criteria:**
-1. Returns CSV with correct headers and one row per order
-2. Returns 401 if user is not authenticated
-3. Returns 400 if date range is invalid
+1. Parses a valid `.jsonl` file into the correct message format
+2. Handles malformed lines without crashing — logs and skips
+3. Returns empty array for empty file
 **Dependencies:** none
 
 ...
 
 ## Assumptions to review
 
-1. Date range filter is required — Impact: MEDIUM
-   Correct this if: the first version should export all orders with no filtering
+1. CLI capture is a local script calling the Foundation API, not a Worker — Impact: HIGH
+   Correct this if: you want a purely serverless approach
+
+2. Manual curation before capture, not automatic bulk import — Impact: HIGH
+   Correct this if: you want automatic background capture
+
+3. Session ID from .jsonl filename is the deduplication key — Impact: MEDIUM
+   Correct this if: session IDs are stored differently in your schema
+
+4. No sensitive data scrubbing in v1 — Impact: MEDIUM
+   Correct this if: your sessions contain credentials or keys
 2. Async generation for exports over 1,000 rows — Impact: HIGH
    Correct this if: your order volumes are low and synchronous is fine
 3. REST API pattern — Impact: HIGH

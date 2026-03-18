@@ -146,4 +146,4 @@ spec-writer follows the [Agent Skills specification](https://agentskills.io), wh
 
 ---
 
-Built by [Daniel Nwaneri](https://dev.to/dannwaneri). Inspired by Julián Deangelis's work on Spec Driven Development at MercadoLibre.
+Built by [Daniel Nwaneri](https://dev.to/dannwaneri). Built on the Spec Driven Development methodology — operationalized by tools like [GitHub Spec Kit](https://github.com/github/spec-kit) and [OpenSpec](https://github.com/Fission-AI/OpenSpec). Julián Deangelis's writing on SDD at MercadoLibre was the direct inspiration.
